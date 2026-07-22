@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Listing — Campus Ledger</title>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .product-layout{ display:grid; grid-template-columns: 1.1fr 0.9fr; gap: 34px; margin-top: 40px; align-items:start; }
+  @media (max-width: 860px){ .product-layout{ grid-template-columns:1fr; } }
+  .photo-frame{
+    border-radius: var(--radius); overflow:hidden; border:1px solid var(--panel-line);
+    background: var(--panel); aspect-ratio: 4/3; display:flex; align-items:center; justify-content:center;
+    transform-style: preserve-3d; perspective: 900px;
+  }
+  .photo-frame img{ width:100%; height:100%; object-fit:cover; transition: transform .2s ease-out; }
+  .photo-frame .fallback{ font-size:64px; color: var(--text-faint); }
+  .detail-price{ font-family: var(--font-mono); font-size:32px; color: var(--brass-light); margin: 4px 0 18px; }
+  .seller-row{ display:flex; align-items:center; gap:12px; padding: 14px; border-radius:12px; background: rgba(255,255,255,0.03); border:1px solid var(--panel-line); margin: 18px 0 22px; }
+  .seller-avatar{ width:40px;height:40px;border-radius:50%; background: linear-gradient(135deg, var(--oxblood-light), var(--oxblood)); display:flex; align-items:center; justify-content:center; font-weight:700; color:#fff; }
+  .back-link{ display:inline-flex; gap:6px; align-items:center; color: var(--text-dim); text-decoration:none; font-size:13.5px; margin-bottom: 6px; }
+  .back-link:hover{ color: var(--brass-light); }
+  .desc-block{ color: var(--text-dim); line-height:1.75; font-size:15px; white-space:pre-line; }
+  .reviews-card{ margin-top: 32px; }
+  .review-form{ display:flex; flex-direction:column; gap:10px; margin-top:14px; padding-top:14px; border-top:1px solid var(--panel-line); }
+</style>
+</head>
+<body>
+<nav id="site-nav"></nav>
+<div class="page-wrap container-narrow" style="max-width:1000px;">
+  <a href="index.html" class="back-link">← Back to the ledger</a>
+  <div id="productWrap">
+    <div class="product-layout">
+      <div class="photo-frame"><div class="skeleton" style="width:100%;height:100%;"></div></div>
+      <div>
+        <div class="skeleton" style="height:20px;width:60%;margin-bottom:12px;"></div>
+        <div class="skeleton" style="height:34px;width:40%;margin-bottom:18px;"></div>
+        <div class="skeleton" style="height:80px;width:100%;"></div>
+      </div>
+    </div>
+  </div>
+  <div id="reviewsWrap"></div>
+</div>
+<footer class="site-footer">Campus Ledger — built by students, for students.</footer>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/app.js"></script>
+<script>
+  renderNav('');
+  const wrap = document.getElementById('productWrap');
+  const reviewsWrap = document.getElementById('reviewsWrap');
+  let currentProductId = null;
+  let isWished = false;
+
+  function starsHtml(rating){
+    let s = '';
+    for(let i=1;i<=5;i++) s += `<span class="${i<=Math.round(rating) ? 'filled' : ''}">★</span>`;
+    return `<span class="stars">${s}</span>`;
+  }
+
+  async function toggleWish(){
+    if(!Auth.isLoggedIn()){ toast('Sign in to save items to your wishlist.', 'error'); return; }
+    try{
+      const res = await apiClient.post(`/api/wishlist/${currentProductId}/toggle`);
+      isWished = res.data.added;
+      renderWishBtn();
+    }catch(e){ toast('Could not update wishlist.', 'error'); }
+  }
+  function renderWishBtn(){
+    const btn = document.getElementById('wishBtn');
+    if(!btn) return;
+    btn.classList.toggle('active', isWished);
+    btn.innerHTML = (isWished ? '♥' : '♡') + ' ' + (isWished ? 'Saved to wishlist' : 'Save to wishlist');
+  }
+
+  async function loadReviews(){
+    try{
+      const res = await apiClient.get('/api/reviews/product/' + currentProductId);
+      const { reviews, average, count } = res.data;
+      reviewsWrap.innerHTML = `
+        <div class="card reviews-card">
+          <div class="row-between" style="margin-bottom:6px;">
+            <h3 style="color:var(--paper);font-size:17px;">Reviews</h3>
+            ${count ? `<div>${starsHtml(average)} <span style="color:var(--text-dim);font-size:13px;">${average} · ${count} review${count===1?'':'s'}</span></div>` : ''}
+          </div>
+          <div id="reviewList">${
+            reviews.length ? reviews.map(r => `
+              <div class="review-item">
+                <div class="r-head"><span class="r-name">${r.user?.name || 'Anonymous'}</span>${starsHtml(r.rating)}</div>
+                ${r.comment ? `<div class="r-comment">${r.comment}</div>` : ''}
+              </div>`).join('') : '<p style="color:var(--text-faint);font-size:13.5px;">No reviews yet — be the first to leave one.</p>'
+          }</div>
+          <div class="review-form" id="reviewForm">
+            <label style="font-size:12.5px;font-weight:600;letter-spacing:0.04em;text-transform:uppercase;color:var(--text-faint);">Leave a review</label>
+            <div class="star-picker" id="starPicker">${[1,2,3,4,5].map(i=>`<span data-v="${i}">★</span>`).join('')}</div>
+            <textarea class="input" id="reviewComment" placeholder="Optional comment…"></textarea>
+            <button class="btn btn-secondary" id="submitReview" style="align-self:flex-start;">Submit review</button>
+          </div>
+        </div>`;
+
+      let picked = 0;
+      const picker = document.getElementById('starPicker');
+      picker.addEventListener('click', (e)=>{
+        if(e.target.dataset.v){
+          picked = Number(e.target.dataset.v);
+          [...picker.children].forEach(s => s.classList.toggle('filled', Number(s.dataset.v) <= picked));
+        }
+      });
+      document.getElementById('submitReview').addEventListener('click', async ()=>{
+        if(!Auth.isLoggedIn()){ toast('Sign in to leave a review.', 'error'); return; }
+        if(!picked){ toast('Pick a star rating first.', 'error'); return; }
+        try{
+          await apiClient.post('/api/reviews/product/' + currentProductId, { rating: picked, comment: document.getElementById('reviewComment').value });
+          toast('Review posted.', 'success');
+          loadReviews();
+        }catch(e){ toast('Could not post review.', 'error'); }
+      });
+    }catch(e){ /* reviews are best-effort */ }
+  }
+
+  async function load(){
+    const params = new URLSearchParams(location.search);
+    const id = params.get('id');
+    currentProductId = id;
+    if(!id){ wrap.innerHTML = '<div class="empty-state"><div class="icon">🔎</div><p>No listing specified.</p></div>'; return; }
+    try{
+      const res = await apiClient.get('/api/products/' + id);
+      const p = res.data;
+      if(!p || !p._id){ wrap.innerHTML = '<div class="empty-state"><div class="icon">📭</div><p>This listing could not be found.</p></div>'; return; }
+      const sellerName = p.seller ? p.seller.name : 'Unknown seller';
+      const img = p.image
+        ? `<img id="pImg" src="${imgUrl(p.image)}" alt="${p.title}" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'fallback',textContent:'📦'}))"/>`
+        : `<div class="fallback">📦</div>`;
+
+      if(Auth.isLoggedIn()){
+        try{ const wl = await apiClient.get('/api/wishlist'); isWished = wl.data.some(x => x._id === id); }catch(e){}
+      }
+
+      wrap.innerHTML = `
+        <div class="product-layout">
+          <div class="photo-frame" id="photoFrame">${img}</div>
+          <div>
+            <div class="row-between" style="margin-bottom:10px;">
+              <span class="pill pill-brass">${p.category || 'Item'}</span>
+              <span class="pill pill-cond">${p.condition || 'Used'}</span>
+              ${p.campus ? `<span class="pill">${p.campus}</span>` : ''}
+            </div>
+            <h1 style="font-size:clamp(24px,3.4vw,32px); color:var(--paper); margin-bottom:6px;">${p.title}</h1>
+            <div class="detail-price">₹ ${p.price}</div>
+            <div class="seller-row">
+              <div class="seller-avatar">${(sellerName||'?').slice(0,1).toUpperCase()}</div>
+              <div>
+                <div style="font-size:14px;font-weight:600;color:var(--paper);">${sellerName}</div>
+                <div style="font-size:12.5px;color:var(--text-faint);">${p.seller && p.seller.campus ? p.seller.campus : 'Campus not listed'}</div>
+              </div>
+            </div>
+            <div class="desc-block">${p.description || 'No description provided.'}</div>
+            <div style="display:flex; gap:10px; margin-top:24px; flex-wrap:wrap;">
+              <a href="chat.html?room=${p._id}" class="btn btn-oxblood">Chat with seller 💬</a>
+              <button class="btn btn-secondary wish-btn-inline" id="wishBtn" onclick="toggleWish()"></button>
+            </div>
+          </div>
+        </div>`;
+      renderWishBtn();
+      loadReviews();
+
+      const frame = document.getElementById('photoFrame');
+      const img2 = document.getElementById('pImg');
+      if(img2 && window.matchMedia('(pointer:fine)').matches){
+        frame.addEventListener('mousemove', (e)=>{
+          const r = frame.getBoundingClientRect();
+          const x = (e.clientX - r.left)/r.width - 0.5;
+          const y = (e.clientY - r.top)/r.height - 0.5;
+          img2.style.transform = `scale(1.06) rotateY(${x*8}deg) rotateX(${-y*8}deg)`;
+        });
+        frame.addEventListener('mouseleave', ()=>{ img2.style.transform = 'scale(1) rotateY(0) rotateX(0)'; });
+      }
+    }catch(e){
+      console.error(e);
+      wrap.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>Couldn't load this listing. The backend may be offline.</p></div>`;
+    }
+  }
+  load();
+</script>
+</body>
+</html>

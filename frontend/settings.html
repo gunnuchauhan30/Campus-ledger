@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Settings — Campus Ledger</title>
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<nav id="site-nav"></nav>
+<div class="page-wrap container-narrow" style="max-width:560px;">
+  <div class="eyebrow">connection</div>
+  <h1 class="section-title">Backend settings</h1>
+  <p class="section-sub" style="margin-bottom:26px;">If this frontend is deployed separately from the backend (e.g. Netlify + Render), point it at your backend's URL here.</p>
+  <div class="card">
+    <div class="field">
+      <label for="apiUrl">Backend API URL</label>
+      <input class="input" id="apiUrl" placeholder="https://your-backend.onrender.com" />
+    </div>
+    <button class="btn btn-primary" id="saveBtn">Save</button>
+    <button class="btn btn-secondary" id="testBtn" style="margin-left:8px;">Test connection</button>
+    <div id="status" style="margin-top:14px; font-size:13.5px; color:var(--text-dim);"></div>
+  </div>
+</div>
+<footer class="site-footer">Campus Ledger — built by students, for students.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/app.js"></script>
+<script>
+  renderNav('');
+  const input = document.getElementById('apiUrl');
+  input.value = APP_CONFIG.getApiUrl();
+
+  document.getElementById('saveBtn').addEventListener('click', ()=>{
+    if(!input.value.trim()){ toast('Enter a URL first.', 'error'); return; }
+    APP_CONFIG.setApiUrl(input.value.trim());
+    toast('Saved. Reloading…', 'success');
+    setTimeout(()=> location.href = 'index.html', 600);
+  });
+
+  document.getElementById('testBtn').addEventListener('click', async ()=>{
+    const status = document.getElementById('status');
+    status.textContent = 'Testing…';
+    try{
+      const res = await axios.get(input.value.trim().replace(/\/+$/,'') + '/api/health');
+      status.textContent = '✅ Connected — Mongo: ' + res.data.mongo;
+    }catch(e){
+      status.textContent = '❌ Could not reach that URL.';
+    }
+  });
+</script>
+</body>
+</html>

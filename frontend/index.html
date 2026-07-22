@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Campus Ledger — the marketplace for your university</title>
+<script src="https://cdn.jsdelivr.net/npm/three@0.150.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .hero{ position:relative; padding: 46px 0 10px; }
+  .hero-grid{ display:grid; grid-template-columns: 1.05fr 1fr; gap: 34px; align-items:center; }
+  @media (max-width: 900px){ .hero-grid{ grid-template-columns: 1fr; } }
+  .hero h1{ font-size: clamp(34px, 5.2vw, 54px); color: var(--paper); line-height:1.06; margin-bottom:16px; }
+  .hero h1 em{ font-style:italic; color: var(--brass-light); }
+  .hero p.lede{ color: var(--text-dim); font-size:16px; line-height:1.7; max-width: 480px; margin-bottom: 26px; }
+  .hero-actions{ display:flex; gap:12px; flex-wrap:wrap; }
+  #heroScene{ height: 340px; border: 1px solid var(--panel-line); background: linear-gradient(180deg, rgba(21,27,48,0.5), rgba(10,14,26,0.5)); }
+  .stat-strip{ display:flex; gap:26px; margin-top:28px; flex-wrap:wrap; }
+  .stat{ font-family: var(--font-mono); }
+  .stat b{ display:block; font-size:22px; color: var(--brass-light); }
+  .stat span{ font-size:11.5px; color: var(--text-faint); text-transform:uppercase; letter-spacing:0.06em; }
+
+  .filter-bar{
+    display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin: 46px 0 24px;
+    padding: 16px 18px; border-radius: var(--radius); background: rgba(255,255,255,0.03);
+    border: 1px solid var(--panel-line);
+  }
+  .filter-bar .input{ flex:1; min-width:200px; }
+  .filter-bar select.input{ flex: 0 0 170px; }
+  .filter-bar input.input[type=text]:nth-of-type(2){ flex: 0 0 170px; }
+
+  .category-chips{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom: 28px; }
+  .chip{
+    padding: 8px 16px; border-radius:999px; border:1px solid var(--panel-line); background: rgba(255,255,255,0.03);
+    font-size:13px; color: var(--text-dim); cursor:pointer; transition: all .2s ease; font-weight:500;
+  }
+  .chip.active, .chip:hover{ border-color: var(--brass); color: var(--brass-light); background: rgba(201,162,39,0.08); }
+</style>
+</head>
+<body>
+<nav id="site-nav"></nav>
+
+<div class="page-wrap">
+  <section class="hero">
+    <div class="hero-grid">
+      <div>
+        <div class="eyebrow">a marketplace for your campus</div>
+        <h1>Buy, sell, and trade<br><em>without leaving campus.</em></h1>
+        <p class="lede">Textbooks, electronics, notes, hostel gear — posted by students you'll actually run into. List an item in under a minute, chat straight from the listing, no middleman.</p>
+        <div class="hero-actions">
+          <a href="sell.html" class="btn btn-primary">List an item</a>
+          <a href="#browse" class="btn btn-secondary">Browse the ledger</a>
+        </div>
+        <div class="stat-strip">
+          <div class="stat"><b id="statCount">—</b><span>Active listings</span></div>
+          <div class="stat"><b>4</b><span>Categories</span></div>
+          <div class="stat"><b>0%</b><span>Platform fee</span></div>
+        </div>
+      </div>
+      <div class="scene-mount" id="heroScene"></div>
+    </div>
+  </section>
+
+  <section id="browse">
+    <div class="filter-bar">
+      <input id="search" type="text" class="input" placeholder="Search the ledger — “calculus textbook”, “desk lamp”…" />
+      <input id="campus" type="text" class="input" placeholder="Campus (optional)" />
+      <select id="category" class="input">
+        <option value="">All categories</option>
+        <option>Books</option>
+        <option>Electronics</option>
+        <option>Notes</option>
+        <option>Study Material</option>
+        <option>Services</option>
+      </select>
+      <input id="minPrice" type="number" min="0" class="input" placeholder="Min ₹" style="flex:0 0 100px;" />
+      <input id="maxPrice" type="number" min="0" class="input" placeholder="Max ₹" style="flex:0 0 100px;" />
+      <select id="sortBy" class="input" style="flex:0 0 160px;">
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+        <option value="price_asc">Price: low to high</option>
+        <option value="price_desc">Price: high to low</option>
+      </select>
+    </div>
+
+    <div class="category-chips" id="chips">
+      <div class="chip active" data-cat="">All</div>
+      <div class="chip" data-cat="Books">📚 Books</div>
+      <div class="chip" data-cat="Electronics">🔌 Electronics</div>
+      <div class="chip" data-cat="Notes">📝 Notes</div>
+      <div class="chip" data-cat="Study Material">📓 Study Material</div>
+      <div class="chip" data-cat="Services">🧑‍🏫 Services</div>
+    </div>
+
+    <div id="list" class="product-grid"></div>
+  </section>
+</div>
+
+<footer class="site-footer">Campus Ledger — built by students, for students.</footer>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/scene.js"></script>
+<script>
+  renderNav('index.html');
+
+  const searchEl = document.getElementById('search');
+  const campusEl = document.getElementById('campus');
+  const categoryEl = document.getElementById('category');
+  const minPriceEl = document.getElementById('minPrice');
+  const maxPriceEl = document.getElementById('maxPrice');
+  const sortByEl = document.getElementById('sortBy');
+  const listEl = document.getElementById('list');
+  const chips = document.querySelectorAll('.chip');
+  let wishlistIds = new Set();
+
+  async function loadWishlistIds(){
+    if(!Auth.isLoggedIn()) return;
+    try{
+      const res = await apiClient.get('/api/wishlist');
+      wishlistIds = new Set(res.data.map(p => p._id));
+    }catch(e){ /* best-effort */ }
+  }
+
+  async function toggleWishlist(id, btn){
+    if(!Auth.isLoggedIn()){ toast('Sign in to save items to your wishlist.', 'error'); return; }
+    try{
+      const res = await apiClient.post(`/api/wishlist/${id}/toggle`);
+      if(res.data.added){ wishlistIds.add(id); btn.classList.add('active'); }
+      else { wishlistIds.delete(id); btn.classList.remove('active'); }
+    }catch(e){ toast('Could not update wishlist.', 'error'); }
+  }
+  window.toggleWishlist = toggleWishlist;
+
+  function skeletonCards(n){
+    listEl.innerHTML = Array.from({length:n}).map(()=>`
+      <div class="product-card">
+        <div class="skeleton" style="aspect-ratio:4/3;"></div>
+        <div class="body">
+          <div class="skeleton" style="height:14px;width:70%;margin-bottom:8px;"></div>
+          <div class="skeleton" style="height:12px;width:40%;"></div>
+        </div>
+      </div>`).join('');
+  }
+
+  function productCard(p){
+    const img = p.image
+      ? `<img class="thumb" src="${imgUrl(p.image)}" alt="${p.title}" onerror="this.outerHTML='<div class=&quot;thumb-fallback&quot;>📦</div>'" />`
+      : `<div class="thumb-fallback">📦</div>`;
+    const wished = wishlistIds.has(p._id);
+    return `
+      <div class="product-card" style="position:relative;">
+        <button class="wish-btn ${wished ? 'active' : ''}" onclick="event.preventDefault(); toggleWishlist('${p._id}', this);">${wished ? '♥' : '♡'}</button>
+        <a href="product.html?id=${p._id}" style="text-decoration:none;color:inherit;display:block;">
+          ${img}
+          <div class="body">
+            <div class="row-between" style="margin-bottom:6px;">
+              <span class="pill pill-brass">${p.category || 'Item'}</span>
+              <span class="pill pill-cond">${p.condition || 'Used'}</span>
+            </div>
+            <h4>${p.title}</h4>
+            <p>${p.description || 'No description provided.'}</p>
+            <div class="row-between">
+              <div class="price-tag">₹ ${p.price}</div>
+              ${p.campus ? `<span class="pill" style="margin:0;">${p.campus}</span>` : ''}
+            </div>
+          </div>
+        </a>
+      </div>`;
+  }
+
+  let debounceTimer;
+  async function load(){
+    skeletonCards(6);
+    try{
+      await loadWishlistIds();
+      const res = await apiClient.get('/api/products', {
+        params: {
+          q: searchEl.value, category: categoryEl.value, campus: campusEl.value,
+          minPrice: minPriceEl.value, maxPrice: maxPriceEl.value, sort: sortByEl.value
+        }
+      });
+      document.getElementById('statCount').textContent = res.data.length;
+      if(res.data.length === 0){
+        listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">
+          <div class="icon">📭</div>
+          <p>No listings match yet. Be the first to <a href="sell.html" style="color:var(--brass-light);">post one</a>.</p>
+        </div>`;
+        return;
+      }
+      listEl.innerHTML = res.data.map(productCard).join('');
+    }catch(e){
+      console.error(e);
+      listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">
+        <div class="icon">⚠️</div>
+        <p>Couldn't reach the backend at <span class="mono">${API_BASE}</span>. Check that it's running.</p>
+      </div>`;
+    }
+  }
+  function debouncedLoad(){ clearTimeout(debounceTimer); debounceTimer = setTimeout(load, 280); }
+
+  searchEl.addEventListener('input', debouncedLoad);
+  campusEl.addEventListener('input', debouncedLoad);
+  minPriceEl.addEventListener('input', debouncedLoad);
+  maxPriceEl.addEventListener('input', debouncedLoad);
+  sortByEl.addEventListener('change', load);
+  categoryEl.addEventListener('change', ()=>{
+    chips.forEach(c=>c.classList.toggle('active', c.dataset.cat === categoryEl.value));
+    load();
+  });
+  chips.forEach(chip=>{
+    chip.addEventListener('click', ()=>{
+      chips.forEach(c=>c.classList.remove('active'));
+      chip.classList.add('active');
+      categoryEl.value = chip.dataset.cat;
+      load();
+    });
+  });
+
+  load();
+
+  // 3D background — wrapped so a WebGL/CDN failure never blocks search/filter/listing above.
+  try{
+    createLedgerScene(document.getElementById('heroScene'), { density:7, interactive:true });
+    document.getElementById('heroScene').classList.add('scene-live');
+  }catch(e){
+    console.error('3D scene failed to load:', e);
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Sign in — Campus Ledger</title>
+<script src="https://cdn.jsdelivr.net/npm/three@0.150.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .auth-shell{
+    min-height:100svh; display:flex; align-items:center; justify-content:center; position:relative; z-index:1; padding: 90px 20px 40px;
+  }
+  #authScene{ position:fixed; inset:0; z-index:0; }
+  .auth-card{ width: min(420px, 100%); text-align:center; }
+  .auth-card h1{ font-size: clamp(24px,4vw,30px); color: var(--paper); margin-bottom:6px; }
+  .auth-card .section-sub{ margin: 0 auto 26px; }
+  .tabs{ display:flex; background: rgba(255,255,255,0.04); border:1px solid var(--panel-line); border-radius: 999px; padding:4px; margin-bottom:26px; }
+  .tab-btn{
+    flex:1; border:none; background:transparent; color: var(--text-dim); font-weight:600; font-size:13.5px;
+    padding: 9px 0; border-radius:999px; cursor:pointer; font-family: var(--font-body); transition: all .2s ease;
+  }
+  .tab-btn.active{ background: linear-gradient(135deg, var(--brass-light), var(--brass)); color: var(--ink); }
+  .auth-form{ display:none; text-align:left; }
+  .auth-form.active{ display:block; }
+</style>
+</head>
+<body>
+<div id="authScene"></div>
+<nav id="site-nav"></nav>
+
+<main class="auth-shell">
+  <div class="card auth-card">
+    <div class="eyebrow" style="justify-content:center;">member access</div>
+    <h1>Welcome to Campus Ledger</h1>
+    <p class="section-sub" style="text-align:center;">Sign in to list items, chat with sellers, and manage your listings.</p>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="loginForm">Sign in</button>
+      <button class="tab-btn" data-tab="registerForm">Create account</button>
+    </div>
+
+    <form id="loginForm" class="auth-form active">
+      <div class="field">
+        <label for="loginEmail">Email</label>
+        <input class="input" id="loginEmail" type="email" placeholder="you@university.edu" required />
+      </div>
+      <div class="field">
+        <label for="loginPassword">Password</label>
+        <input class="input" id="loginPassword" type="password" placeholder="••••••••" required />
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+    </form>
+
+    <form id="registerForm" class="auth-form">
+      <div class="field">
+        <label for="regName">Full name</label>
+        <input class="input" id="regName" type="text" placeholder="Jordan Blake" required />
+      </div>
+      <div class="field">
+        <label for="regEmail">Email</label>
+        <input class="input" id="regEmail" type="email" placeholder="you@university.edu" required />
+      </div>
+      <div class="field">
+        <label for="regCampus">University / Campus name</label>
+        <input class="input" id="regCampus" type="text" placeholder="e.g. Delhi University — Main Campus" />
+      </div>
+      <div class="field">
+        <label for="regUniId">University / Student ID</label>
+        <input class="input" id="regUniId" type="text" placeholder="e.g. 21CS1042" />
+      </div>
+      <div class="field">
+        <label for="regPassword">Password</label>
+        <input class="input" id="regPassword" type="password" placeholder="At least 6 characters" required minlength="6" />
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">Create account</button>
+    </form>
+  </div>
+</main>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/scene.js"></script>
+<script>
+  renderNav('login.html');
+
+  // tab switching
+  document.querySelectorAll('.tab-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+      document.querySelectorAll('.auth-form').forEach(f=>f.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  function nextUrl(){
+    const params = new URLSearchParams(location.search);
+    return params.get('next') || 'index.html';
+  }
+
+  document.getElementById('loginForm').addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    const btn = e.target.querySelector('button');
+    btn.disabled = true; btn.textContent = 'Signing in…';
+    try{
+      const res = await axios.post(API_BASE + '/api/auth/login', { email, password });
+      Auth.save(res.data.token, res.data.user);
+      toast('Welcome back, ' + res.data.user.name + '.', 'success');
+      setTimeout(()=> window.location.href = nextUrl(), 500);
+    }catch(err){
+      toast(err.response?.data?.msg || 'Could not sign in. Check your details.', 'error');
+    }finally{
+      btn.disabled = false; btn.textContent = 'Sign in';
+    }
+  });
+
+  document.getElementById('registerForm').addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    const name = document.getElementById('regName').value.trim();
+    const email = document.getElementById('regEmail').value.trim();
+    const campus = document.getElementById('regCampus').value.trim();
+    const universityId = document.getElementById('regUniId').value.trim();
+    const password = document.getElementById('regPassword').value;
+    const btn = e.target.querySelector('button');
+    btn.disabled = true; btn.textContent = 'Creating account…';
+    try{
+      const res = await axios.post(API_BASE + '/api/auth/register', { name, email, password, campus, universityId });
+      Auth.save(res.data.token, res.data.user);
+      toast('Account created. Welcome, ' + res.data.user.name + '.', 'success');
+      setTimeout(()=> window.location.href = nextUrl(), 500);
+    }catch(err){
+      toast(err.response?.data?.msg || 'Could not create account.', 'error');
+    }finally{
+      btn.disabled = false; btn.textContent = 'Create account';
+    }
+  });
+
+  if(Auth.isLoggedIn()){ window.location.href = 'index.html'; }
+
+  // 3D background — wrapped so a WebGL/CDN failure never blocks the forms above.
+  try{
+    createLedgerScene(document.getElementById('authScene'), { density:5, interactive:true });
+    document.getElementById('authScene').classList.add('scene-live');
+  }catch(e){
+    console.error('3D scene failed to load:', e);
+  }
+</script>
+</body>
+</html>

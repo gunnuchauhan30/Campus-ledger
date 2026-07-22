@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>List an item — Campus Ledger</title>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .sell-grid{ display:grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 40px; align-items:start; }
+  @media (max-width: 860px){ .sell-grid{ grid-template-columns:1fr; } }
+  .preview-card{ position:sticky; top:90px; }
+  .preview-thumb{ aspect-ratio:4/3; border-radius:12px; overflow:hidden; background: var(--ink-2); display:flex; align-items:center; justify-content:center; margin-bottom:14px; border:1px solid var(--panel-line); }
+  .preview-thumb img{ width:100%; height:100%; object-fit:cover; }
+  .preview-thumb .fallback{ font-size:40px; color: var(--text-faint); }
+  .two-col{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+</style>
+</head>
+<body>
+<nav id="site-nav"></nav>
+<div class="page-wrap container-narrow" style="max-width:980px;">
+  <div class="eyebrow">new listing</div>
+  <h1 class="section-title">Post an item to the ledger</h1>
+  <p class="section-sub">Clear photo, honest price, quick description — listings with all three sell fastest.</p>
+
+  <div class="sell-grid">
+    <form id="sellForm" class="card">
+      <div class="field">
+        <label for="title">Title</label>
+        <input class="input" id="title" name="title" placeholder="e.g. Calculus: Early Transcendentals (8th ed.)" required />
+      </div>
+      <div class="field">
+        <label for="description">Description</label>
+        <textarea class="input" id="description" name="description" placeholder="Condition, edition, why you're selling…"></textarea>
+      </div>
+      <div class="two-col">
+        <div class="field">
+          <label for="price">Price (₹)</label>
+          <input class="input" id="price" name="price" type="number" min="0" placeholder="500" required />
+        </div>
+        <div class="field">
+          <label for="category">Category</label>
+          <select class="input" id="category" name="category">
+            <option>Books</option><option>Electronics</option><option>Notes</option><option>Study Material</option><option>Services</option>
+          </select>
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="field">
+          <label for="condition">Condition</label>
+          <select class="input" id="condition" name="condition">
+            <option>Used</option><option>Like New</option><option>New</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="campus">Campus</label>
+          <input class="input" id="campus" name="campus" placeholder="e.g. Main Campus" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="imageInput">Photo</label>
+        <div class="file-drop" id="dropZone">
+          <div id="dropText">Drop an image here, or click to browse</div>
+          <input type="file" id="imageInput" name="image" accept="image/*" style="display:none;" />
+        </div>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit" id="submitBtn">Post listing</button>
+    </form>
+
+    <div class="card preview-card">
+      <div class="eyebrow" style="margin-bottom:14px;">live preview</div>
+      <div class="preview-thumb" id="previewThumb"><div class="fallback">📦</div></div>
+      <div class="row-between" style="margin-bottom:6px;">
+        <span class="pill pill-brass" id="previewCat">Books</span>
+        <span class="pill" id="previewCampus" style="display:none;"></span>
+      </div>
+      <h4 id="previewTitle" style="color:var(--paper); font-size:17px; margin-bottom:4px;">Your item title</h4>
+      <p id="previewDesc" style="color:var(--text-dim); font-size:13.5px; line-height:1.5; margin-bottom:10px;">Description will appear here.</p>
+      <div class="price-tag" id="previewPrice">₹ 0</div>
+    </div>
+  </div>
+</div>
+<footer class="site-footer">Campus Ledger — built by students, for students.</footer>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/app.js"></script>
+<script>
+  renderNav('sell.html');
+  if(!Auth.requireLogin()){ /* redirected */ }
+
+  const form = document.getElementById('sellForm');
+  const dropZone = document.getElementById('dropZone');
+  const imageInput = document.getElementById('imageInput');
+  const previewThumb = document.getElementById('previewThumb');
+
+  dropZone.addEventListener('click', ()=> imageInput.click());
+  ['dragenter','dragover'].forEach(evt => dropZone.addEventListener(evt, (e)=>{ e.preventDefault(); dropZone.classList.add('drag'); }));
+  ['dragleave','drop'].forEach(evt => dropZone.addEventListener(evt, (e)=>{ e.preventDefault(); dropZone.classList.remove('drag'); }));
+  dropZone.addEventListener('drop', (e)=>{
+    if(e.dataTransfer.files.length){ imageInput.files = e.dataTransfer.files; updatePreviewImage(); }
+  });
+  imageInput.addEventListener('change', updatePreviewImage);
+
+  function updatePreviewImage(){
+    const file = imageInput.files[0];
+    document.getElementById('dropText').textContent = file ? file.name : 'Drop an image here, or click to browse';
+    if(file){
+      const reader = new FileReader();
+      reader.onload = (e)=>{ previewThumb.innerHTML = `<img src="${e.target.result}" alt="preview"/>`; };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  function livePreview(){
+    document.getElementById('previewTitle').textContent = document.getElementById('title').value || 'Your item title';
+    document.getElementById('previewDesc').textContent = document.getElementById('description').value || 'Description will appear here.';
+    document.getElementById('previewPrice').textContent = '₹ ' + (document.getElementById('price').value || '0');
+    document.getElementById('previewCat').textContent = document.getElementById('category').value;
+    const campus = document.getElementById('campus').value;
+    const campusPill = document.getElementById('previewCampus');
+    campusPill.style.display = campus ? 'inline-block' : 'none';
+    campusPill.textContent = campus;
+  }
+  ['title','description','price','category','campus'].forEach(id=>{
+    document.getElementById(id).addEventListener('input', livePreview);
+    document.getElementById(id).addEventListener('change', livePreview);
+  });
+
+  form.addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true; btn.textContent = 'Posting…';
+    const data = new FormData(form);
+    try{
+      await apiClient.post('/api/products', data, { headers: {'Content-Type':'multipart/form-data'} });
+      toast('Listing posted to the ledger.', 'success');
+      setTimeout(()=> window.location.href = 'dashboard.html', 700);
+    }catch(err){
+      console.error(err);
+      toast('Could not post listing. Please try again.', 'error');
+      btn.disabled = false; btn.textContent = 'Post listing';
+    }
+  });
+</script>
+</body>
+</html>

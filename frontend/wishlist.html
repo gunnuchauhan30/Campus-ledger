@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Wishlist — Campus Ledger</title>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<nav id="site-nav"></nav>
+<div class="page-wrap">
+  <div class="eyebrow">saved for later</div>
+  <h1 class="section-title">Your wishlist</h1>
+  <p class="section-sub">Items you've hearted while browsing the ledger.</p>
+  <div id="list" class="product-grid" style="margin-top:30px;"></div>
+</div>
+<footer class="site-footer">Campus Ledger — built by students, for students.</footer>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/app.js"></script>
+<script>
+  renderNav('wishlist.html');
+  if(!Auth.requireLogin()){ /* redirected */ }
+
+  const listEl = document.getElementById('list');
+
+  async function toggleWishlist(id, btn){
+    try{
+      await apiClient.post(`/api/wishlist/${id}/toggle`);
+      load();
+    }catch(e){ toast('Could not update wishlist.', 'error'); }
+  }
+  window.toggleWishlist = toggleWishlist;
+
+  function productCard(p){
+    const img = p.image
+      ? `<img class="thumb" src="${imgUrl(p.image)}" alt="${p.title}" onerror="this.outerHTML='<div class=&quot;thumb-fallback&quot;>📦</div>'" />`
+      : `<div class="thumb-fallback">📦</div>`;
+    return `
+      <div class="product-card" style="position:relative;">
+        <button class="wish-btn active" onclick="event.preventDefault(); toggleWishlist('${p._id}', this);" title="Remove from wishlist">♥</button>
+        <a href="product.html?id=${p._id}" style="text-decoration:none;color:inherit;display:block;">
+          ${img}
+          <div class="body">
+            <div class="row-between" style="margin-bottom:6px;">
+              <span class="pill pill-brass">${p.category || 'Item'}</span>
+              <span class="pill pill-cond">${p.condition || 'Used'}</span>
+            </div>
+            <h4>${p.title}</h4>
+            <p>${p.description || 'No description provided.'}</p>
+            <div class="price-tag">₹ ${p.price}</div>
+          </div>
+        </a>
+      </div>`;
+  }
+
+  async function load(){
+    listEl.innerHTML = Array.from({length:3}).map(()=>`<div class="product-card"><div class="skeleton" style="aspect-ratio:4/3;"></div></div>`).join('');
+    try{
+      const res = await apiClient.get('/api/wishlist');
+      if(!res.data.length){
+        listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">
+          <div class="icon">🤍</div>
+          <p>Nothing saved yet. Heart an item on the <a href="index.html" style="color:var(--brass-light);">browse page</a> to add it here.</p>
+        </div>`;
+        return;
+      }
+      listEl.innerHTML = res.data.map(productCard).join('');
+    }catch(e){
+      console.error(e);
+      listEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="icon">⚠️</div><p>Couldn't load your wishlist.</p></div>`;
+    }
+  }
+  load();
+</script>
+</body>
+</html>
